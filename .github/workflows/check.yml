@@ -15,6 +15,12 @@ on:
         description: '单节点检测超时（秒）'
         required: false
         default: '25'
+  # 一次性触发：当工作流文件变更时自动跑一次，跑完会移除
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check.yml'
+
 permissions:
   contents: read
   pages: write
@@ -63,18 +69,18 @@ jobs:
           MIN_SUCCESS_RATIO: '0'
         run: python vpngate.py
 
-      - name: Keep only Japan and US in nodes.txt
+      - name: Keep only US in nodes.txt
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           path = Path("public/nodes.txt")
           lines = path.read_text(encoding="utf-8").splitlines()
-          kept = [line for line in lines if "#日本-" in line or "#美国-" in line]
+          kept = [line for line in lines if "#美国-" in line]
           if not kept:
-              raise SystemExit("没有日本/美国节点，拒绝发布空订阅")
+              raise SystemExit("没有美国节点，拒绝发布空订阅")
           path.write_text("\n".join(kept) + "\n", encoding="utf-8")
-          print(f"nodes.txt: 保留 {len(kept)} / {len(lines)} 行（仅日本、美国）")
+          print(f"nodes.txt: 保留 {len(kept)} / {len(lines)} 行（仅美国）")
           PY
 
       - name: Ensure GitHub Pages is enabled

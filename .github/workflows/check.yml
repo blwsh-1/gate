@@ -1,6 +1,11 @@
 name: VPN Gate Node Check
 
 on:
+  # 每 90 分钟执行一次，两条 cron 交替实现：0:07 → 1:37 → 3:07 → 4:37 ...
+  # 刻意错开整点，减少 GitHub Actions 高峰期排队延迟
+  schedule:
+    - cron: '7 0,3,6,9,12,15,18,21 * * *'
+    - cron: '37 1,4,7,10,13,16,19,22 * * *'
   workflow_dispatch:
     inputs:
       max_nodes:
@@ -15,6 +20,12 @@ on:
         description: '单节点检测超时（秒）'
         required: false
         default: '25'
+  # 一次性触发：本次改动验证用，跑完会移除
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check.yml'
+
 permissions:
   contents: read
   pages: write
@@ -63,18 +74,18 @@ jobs:
           MIN_SUCCESS_RATIO: '0'
         run: python vpngate.py
 
-      - name: Keep only US in nodes.txt
+      - name: Keep only Japan and US in nodes.txt
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           path = Path("public/nodes.txt")
           lines = path.read_text(encoding="utf-8").splitlines()
-          kept = [line for line in lines if "#美国-" in line]
+          kept = [line for line in lines if "#日本-" in line or "#美国-" in line]
           if not kept:
-              raise SystemExit("没有美国节点，拒绝发布空订阅")
+              raise SystemExit("没有日本/美国节点，拒绝发布空订阅")
           path.write_text("\n".join(kept) + "\n", encoding="utf-8")
-          print(f"nodes.txt: 保留 {len(kept)} / {len(lines)} 行（仅美国）")
+          print(f"nodes.txt: 保留 {len(kept)} / {len(lines)} 行（仅日本、美国）")
           PY
 
       - name: Ensure GitHub Pages is enabled

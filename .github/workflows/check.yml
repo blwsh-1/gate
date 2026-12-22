@@ -20,12 +20,6 @@ on:
         description: '单节点检测超时（秒）'
         required: false
         default: '25'
-  # 一次性触发：放宽参数实验用，跑完会移除
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/check.yml'
-
 permissions:
   contents: read
   pages: write
@@ -38,7 +32,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -65,39 +59,11 @@ jobs:
           fi
           echo "检测域名已配置：${DOMAIN}"
 
-      - name: Diagnose source country distribution
-        run: |
-          python3 - <<'PY'
-          import collections, json
-          from pathlib import Path
-          import vpngate
-
-          session = vpngate.make_session(pool_size=4)
-          try:
-              resp = session.get(vpngate.DEFAULT_VPNGATE_API, timeout=60)
-              resp.raise_for_status()
-              rows = vpngate.parse_csv(resp.text)
-              src = "official"
-          except Exception as exc:
-              print("official source failed:", type(exc).__name__, exc)
-              resp = session.get(vpngate.DEFAULT_VPNGATE_MIRROR, timeout=60)
-              resp.raise_for_status()
-              rows = vpngate.parse_mirror_json(resp.json())
-              src = "mirror"
-
-          counts = collections.Counter((r.get("country_short") or "?").upper() for r in rows)
-          out = {"source": src, "total": len(rows), "US": counts.get("US", 0), "JP": counts.get("JP", 0), "all": counts.most_common()}
-          Path("public").mkdir(exist_ok=True)
-          Path("public/diag.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-          print(json.dumps(out, ensure_ascii=False))
-          PY
-
       - name: Run pipeline
         env:
           CHECK_WORKER: "https://${{ secrets.DOMAIN }}/check?sstp=vpn:vpn@"
-          CHECK_CONCURRENCY: ${{ github.event.inputs.concurrency || '64' }}
-          CHECK_TIMEOUT: ${{ github.event.inputs.timeout || '60' }}
-          CHECK_DEADLINE: '1500'
+          CHECK_CONCURRENCY: ${{ github.event.inputs.concurrency || '32' }}
+          CHECK_TIMEOUT: ${{ github.event.inputs.timeout || '25' }}
           MAX_CHECK_NODES: ${{ github.event.inputs.max_nodes || '0' }}
           MIN_SUCCESS_RATIO: '0'
         run: python vpngate.py

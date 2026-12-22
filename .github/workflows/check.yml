@@ -68,29 +68,25 @@ jobs:
       - name: Diagnose source country distribution
         run: |
           python3 - <<'PY'
-          import csv, io, json, urllib.request, collections
+          import collections, json
           from pathlib import Path
-          url = "http://www.vpngate.net/api/iphone/"
+          import vpngate
+
+          session = vpngate.make_session(pool_size=4)
           try:
-              text = urllib.request.urlopen(url, timeout=60).read().decode("utf-8", "replace")
-          except Exception as e:
-              print("source fetch failed:", type(e).__name__, e)
-              raise SystemExit(0)
-          lines = [ln for ln in text.splitlines() if ln.strip()]
-          idx = next((i for i, ln in enumerate(lines) if ln.lstrip("#").startswith("HostName")), None)
-          if idx is None:
-              print("no CSV header found")
-              raise SystemExit(0)
-          header = [h.strip().lstrip("*").lower() for h in lines[idx].lstrip("#").split(",")]
-          ci = header.index("countryshort") if "countryshort" in header else None
-          counts = collections.Counter()
-          for ln in lines[idx+1:]:
-              if not ln.startswith("*"):
-                  continue
-              row = next(csv.reader([ln.lstrip("*")]))
-              if ci is not None and ci < len(row):
-                  counts[row[ci].strip().upper()] += 1
-          out = {"source": url, "total": sum(counts.values()), "US": counts.get("US", 0), "JP": counts.get("JP", 0), "all": counts.most_common()}
+              resp = session.get(vpngate.DEFAULT_VPNGATE_API, timeout=60)
+              resp.raise_for_status()
+              rows = vpngate.parse_csv(resp.text)
+              src = "official"
+          except Exception as exc:
+              print("official source failed:", type(exc).__name__, exc)
+              resp = session.get(vpngate.DEFAULT_VPNGATE_MIRROR, timeout=60)
+              resp.raise_for_status()
+              rows = vpngate.parse_mirror_json(resp.json())
+              src = "mirror"
+
+          counts = collections.Counter((r.get("country_short") or "?").upper() for r in rows)
+          out = {"source": src, "total": len(rows), "US": counts.get("US", 0), "JP": counts.get("JP", 0), "all": counts.most_common()}
           Path("public").mkdir(exist_ok=True)
           Path("public/diag.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
           print(json.dumps(out, ensure_ascii=False))

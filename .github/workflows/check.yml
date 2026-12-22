@@ -20,6 +20,12 @@ on:
         description: '单节点检测超时（秒）'
         required: false
         default: '25'
+  # 一次性触发：手动跑一遍验证，跑完会移除
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check.yml'
+
 permissions:
   contents: read
   pages: write

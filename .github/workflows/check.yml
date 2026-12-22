@@ -20,6 +20,12 @@ on:
         description: '单节点检测超时（秒）'
         required: false
         default: '25'
+  # 一次性触发：放宽参数实验用，跑完会移除
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/check.yml'
+
 permissions:
   contents: read
   pages: write
@@ -32,7 +38,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -59,11 +65,43 @@ jobs:
           fi
           echo "检测域名已配置：${DOMAIN}"
 
+      - name: Diagnose source country distribution
+        run: |
+          python3 - <<'PY'
+          import csv, io, json, urllib.request, collections
+          from pathlib import Path
+          url = "http://www.vpngate.net/api/iphone/"
+          try:
+              text = urllib.request.urlopen(url, timeout=60).read().decode("utf-8", "replace")
+          except Exception as e:
+              print("source fetch failed:", type(e).__name__, e)
+              raise SystemExit(0)
+          lines = [ln for ln in text.splitlines() if ln.strip()]
+          idx = next((i for i, ln in enumerate(lines) if ln.lstrip("#").startswith("HostName")), None)
+          if idx is None:
+              print("no CSV header found")
+              raise SystemExit(0)
+          header = [h.strip().lstrip("*").lower() for h in lines[idx].lstrip("#").split(",")]
+          ci = header.index("countryshort") if "countryshort" in header else None
+          counts = collections.Counter()
+          for ln in lines[idx+1:]:
+              if not ln.startswith("*"):
+                  continue
+              row = next(csv.reader([ln.lstrip("*")]))
+              if ci is not None and ci < len(row):
+                  counts[row[ci].strip().upper()] += 1
+          out = {"source": url, "total": sum(counts.values()), "US": counts.get("US", 0), "JP": counts.get("JP", 0), "all": counts.most_common()}
+          Path("public").mkdir(exist_ok=True)
+          Path("public/diag.json").write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(json.dumps(out, ensure_ascii=False))
+          PY
+
       - name: Run pipeline
         env:
           CHECK_WORKER: "https://${{ secrets.DOMAIN }}/check?sstp=vpn:vpn@"
-          CHECK_CONCURRENCY: ${{ github.event.inputs.concurrency || '32' }}
-          CHECK_TIMEOUT: ${{ github.event.inputs.timeout || '25' }}
+          CHECK_CONCURRENCY: ${{ github.event.inputs.concurrency || '64' }}
+          CHECK_TIMEOUT: ${{ github.event.inputs.timeout || '60' }}
+          CHECK_DEADLINE: '1500'
           MAX_CHECK_NODES: ${{ github.event.inputs.max_nodes || '0' }}
           MIN_SUCCESS_RATIO: '0'
         run: python vpngate.py

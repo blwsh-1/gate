@@ -1,11 +1,7 @@
 name: VPN Gate Node Check
 
 on:
-  # 每 90 分钟执行一次，两条 cron 交替实现：0:07 → 1:37 → 3:07 → 4:37 ...
-  # 刻意错开整点，减少 GitHub Actions 高峰期排队延迟
-  schedule:
-    - cron: '7 0,3,6,9,12,15,18,21 * * *'
-    - cron: '37 1,4,7,10,13,16,19,22 * * *'
+  # 已取消自动定时刷新（原 90 分钟 schedule），仅保留手动触发
   workflow_dispatch:
     inputs:
       max_nodes:
